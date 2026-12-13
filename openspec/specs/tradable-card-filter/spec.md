@@ -6,9 +6,9 @@ Ensures trade-held (non-tradable) cards are excluded from matching on every scan
 
 ## Requirements
 
-### Requirement: First-run scan completes via inventory or scan filters
+### Requirement: First-run scan completes in every scan mode
 
-The system SHALL start and complete a scan on the first Scan invocation after page load in every scan mode (scan filters on/off), with the same outcome as a second invocation under identical inventory and badge data. With scan filters not taking precedence, the run SHALL always execute the inventory scan path (inventory fetch, then badges-database eligibility). Stored settings SHALL round-trip across sessions so settings saved on a previous day are still in effect on the first scan of the next day, including the cold-bot-cache first click that refetches the bot list before scanning.
+The system SHALL start and complete a scan on the first Scan invocation after page load in every scan mode (scan filters on/off), with the same outcome as a second invocation under identical inventory and badge data. With scan filters not taking precedence, the run SHALL always execute the inventory scan path (inventory fetch, then badges-database eligibility).
 
 #### Scenario: First scan succeeds with scan filters
 
@@ -25,6 +25,10 @@ The system SHALL start and complete a scan on the first Scan invocation after pa
 - **WHEN** the inventory fetch or the badges database fetch fails during a scan
 - **THEN** the scan terminates with a visible error status suggesting a retry, and never hangs indefinitely requiring the user to click Scan again
 
+### Requirement: Stored settings persist to the first scan of the next day
+
+Stored settings SHALL round-trip across sessions so settings saved on a previous day are still in effect on the first scan of the next day, including the cold-bot-cache first click that refetches the bot list before scanning. Missing keys SHALL be filled with their defined defaults while already-stored values are preserved unchanged.
+
 #### Scenario: Settings are honored on first scan of the day
 
 - **WHEN** a user saved settings on a previous day and clicks Scan for the first time after page load with a cold or expired bot cache
@@ -35,19 +39,14 @@ The system SHALL start and complete a scan on the first Scan invocation after pa
 - **WHEN** stored settings lack keys introduced by a newer version
 - **THEN** missing keys are filled with their defined defaults and already-stored values are preserved unchanged
 
-### Requirement: Only tradable cards participate in matching
+### Requirement: Non-tradable copies are excluded from offers
 
-The system SHALL exclude non-tradable (trade-held) card copies from the offered side of matches and from offer capacity, so offered trades never rely on cards Steam would omit from the trade offer. Held copies SHALL still count as owned copies for set-progress and request decisions: owning a card - even only as currently held copies - satisfies the need for that card, so partners are never asked for it. A copy whose trade availability starts at a future date ("Tradable After" in the future) SHALL count as non-tradable for offering until that date passes; only copies currently tradable at scan time can be offered.
+The system SHALL exclude non-tradable (trade-held) card copies from the offered side of matches and from offer capacity, so offered trades never rely on cards Steam would omit from the trade offer.
 
 #### Scenario: Trade-held copies are excluded from owned counts
 
 - **WHEN** a card the user owns has some copies flagged non-tradable in the inventory response
 - **THEN** only the tradable copies are available to offer, and no held copy is offered or displayed on the offered side of a match
-
-#### Scenario: Owned-but-held copies satisfy the need for that card
-
-- **WHEN** every copy the user owns of a card is currently trade-held but the owned count meets the applicable set target
-- **THEN** the scanner does not request that card from partners, and owned-set progress counts those held copies
 
 #### Scenario: Fully held games yield no matches
 
@@ -59,15 +58,28 @@ The system SHALL exclude non-tradable (trade-held) card copies from the offered 
 - **WHEN** an inventory description carries the current trade-state flag as false, zero, or the string zero
 - **THEN** its copies are treated as non-tradable, while descriptions without that negative signal are treated as tradable, and the fixed post-market cooldown field is never used as a tradability signal
 
-#### Scenario: Future-dated trade holds are excluded until their date passes
-
-- **WHEN** an owned card carries a "Tradable After" timestamp in the future (e.g. 26/09/2026, 09:00:00, as seen on the Alyx Vance Half-Life 2 card)
-- **THEN** its copies cannot be offered while the timestamp is in the future, but they still count as owned copies for set-progress and request decisions; once the timestamp is in the past the same copies count as tradable (subject to the trade-state flag)
-
 #### Scenario: Foil and non-card items stay excluded
 
 - **WHEN** inventory contains foil cards or non-card items
 - **THEN** they remain excluded from badge eligibility and matching exactly as before
+
+### Requirement: Held copies still satisfy owned need
+
+Held copies SHALL still count as owned copies for set-progress and request decisions: owning a card - even only as currently held copies - satisfies the need for that card, so partners are never asked for it.
+
+#### Scenario: Owned-but-held copies satisfy the need for that card
+
+- **WHEN** every copy the user owns of a card is currently trade-held but the owned count meets the applicable set target
+- **THEN** the scanner does not request that card from partners, and owned-set progress counts those held copies
+
+### Requirement: Future-dated holds are excluded until their date passes
+
+A copy whose trade availability starts at a future date ("Tradable After" in the future) SHALL count as non-tradable for offering until that date passes; only copies currently tradable at scan time can be offered.
+
+#### Scenario: Future-dated trade holds are excluded until their date passes
+
+- **WHEN** an owned card carries a "Tradable After" timestamp in the future (e.g. 26/09/2026, 09:00:00, as seen on the Alyx Vance Half-Life 2 card)
+- **THEN** its copies cannot be offered while the timestamp is in the future, but they still count as owned copies for set-progress and request decisions; once the timestamp is in the past the same copies count as tradable (subject to the trade-state flag)
 
 ### Requirement: Inventory fetch pages until exhaustion
 

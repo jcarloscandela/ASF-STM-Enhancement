@@ -66,19 +66,27 @@ The system SHALL report, in the visible failure dialog and the debug log, each r
 - **WHEN** the user requests two copies of 252010-Geist and the live pool holds one tradable copy that the first occurrence consumes
 - **THEN** the second occurrence is reported as `exhausted` (with requested, pool-tradable, and already-allocated counts), never as `present but not tradable right now`
 
-### Requirement: Offer preconditions abort loudly and document params
+### Requirement: Offer moves require match, filter, and balanced cards
 
-The system SHALL require `match`, a non-empty filter, non-empty balanced `Cards[2]` (equal counts both sides), and SHALL surface handoff-data violations (`missing url parameter`, `invalid url parameter`, `no matches with this partner`, `Different items amount`, `nothing to add`) in a visible dialog naming the failed stage as trade setup, the partner-key candidates tried, the resolved appid filter, per-appid match presence, skipped card-id count, and `Cards[2]` counts, plus localStorage key `TempAsfStm.ASF.STM.Params` (`matches`/`filter`/`cardNames`) for diagnosis. The dialog SHALL state explicitly that no items were added. Live-inventory shortfalls SHALL surface in a separate visible dialog that names the unsupplied cards per the live-inventory shortfall requirement and SHALL NOT blame the Params key. The offer page SHALL move no item into the trade while any requested card is unsupplied, so a failed offer is left empty rather than partial.
+The system SHALL require `match`, a non-empty filter, and non-empty balanced `Cards[2]` (equal counts both sides) before planning any trade-offer moves.
+
+#### Scenario: URL params testable
+
+- **WHEN** a tester varies `partner`, `token`, `source`, or `match` in the offer URL
+- **THEN** `partner` selects the match entry, `match` selects all vs one badge, `source=asfstm` gates the auto-fill, and `token` passes through to Steam untouched
+
+### Requirement: Handoff violations surface with params for diagnosis
+
+The system SHALL surface handoff-data violations (`missing url parameter`, `invalid url parameter`, `no matches with this partner`, `Different items amount`, `nothing to add`) in a visible dialog naming the failed stage as trade setup, the partner-key candidates tried, the resolved appid filter, per-appid match presence, skipped card-id count, and `Cards[2]` counts, plus localStorage key `TempAsfStm.ASF.STM.Params` (`matches`/`filter`/`cardNames`) for diagnosis.
 
 #### Scenario: No silent empty offer
 
 - **WHEN** any precondition fails (missing match param, empty selection, unbalanced sides)
 - **THEN** a visible error names the cause and the storage key, and no partial silent selection is left
 
-#### Scenario: URL params testable
+### Requirement: Live-inventory shortfalls surface separately with zero moves
 
-- **WHEN** a tester varies `partner`, `token`, `source`, or `match` in the offer URL
-- **THEN** `partner` selects the match entry, `match` selects all vs one badge, `source=asfstm` gates the auto-fill, and `token` passes through to Steam untouched
+Live-inventory shortfalls SHALL surface in a separate visible dialog that names the unsupplied cards per the live-inventory shortfall requirement and SHALL NOT blame the Params key. The offer page SHALL move no item into the trade while any requested card is unsupplied, so a failed offer is left empty rather than partial. Every handoff-data dialog SHALL state explicitly that no items were added.
 
 #### Scenario: Balanced handoff with short inventory leaves an empty offer
 
@@ -104,9 +112,9 @@ The system SHALL, whenever the trade-offer flow aborts with zero items selected 
 - **WHEN** any abort above fires (handoff-data, live-inventory shortfall, slot-count mismatch, or non-1:1 type veto)
 - **THEN** no item is moved into the trade on either side, so a failed offer is left empty rather than partial.
 
-### Requirement: Offer selection prefers currently-tradable copies
+### Requirement: Offer planning filters to currently-tradable copies
 
-The system SHALL, when planning the trade-offer moves for each requested card name, apply the same currently-tradable verdict as the scan (trade-state flag allows trading AND no future `Tradable After` hold, with unparseable dates failing open to the flag verdict), SHALL filter the live-inventory pool to currently-tradable copies before applying any ordering, SHALL consume one tradable copy per requested occurrence in request order (SORT: highest tradable id first; RANDOM: random index among tradable copies only), SHALL never move a held copy when a tradable copy of the same name exists, and SHALL report a shortfall only when zero unconsumed tradable copies remain for that occurrence. An occurrence that finds no remaining copy only because earlier occurrences of the same offer consumed them all SHALL be recorded as `exhausted`, not `unselectable`.
+The system SHALL, when planning the trade-offer moves for each requested card name, apply the same currently-tradable verdict as the scan (trade-state flag allows trading AND no future `Tradable After` hold, with unparseable dates failing open to the flag verdict), and SHALL filter the live-inventory pool to currently-tradable copies before applying any ordering.
 
 #### Scenario: Mixed held/tradable copies still fill the offer
 
@@ -123,6 +131,15 @@ The system SHALL, when planning the trade-offer moves for each requested card na
 - **WHEN** the user requests one copy of card A and the pool holds two trade-held copies plus one currently-tradable copy, with RANDOM ordering
 - **THEN** the random pick is drawn from tradable copies only, the tradable copy is selected, and no held copy is moved
 
+#### Scenario: Reported 3-copy repro fills the single swap
+
+- **WHEN** the user requests one copy of 72850-Troll (or any Card A) and the live pool holds three copies of that name with two temporally blocked and one currently tradable, requesting one swap (A for B)
+- **THEN** the planner selects the tradable copy, records no shortfall, and the offer proceeds instead of aborting with `present but not tradable right now`
+
+### Requirement: Offer planning consumes one tradable copy per occurrence
+
+The planner SHALL consume one tradable copy per requested occurrence in request order (SORT: highest tradable id first; RANDOM: random index among tradable copies only), SHALL never move a held copy when a tradable copy of the same name exists, and SHALL report a shortfall only when zero unconsumed tradable copies remain for that occurrence.
+
 #### Scenario: Fully-held name shortfalls with held reason
 
 - **WHEN** every pool copy of a requested name is trade-held, so no tradable copy was ever available to this offer
@@ -133,19 +150,18 @@ The system SHALL, when planning the trade-offer moves for each requested card na
 - **WHEN** no pool item carries a requested name at all
 - **THEN** the planner records one `absent` shortfall for that occurrence
 
-#### Scenario: Reported 3-copy repro fills the single swap
+### Requirement: Consumed copies exhaust later occurrences
 
-- **WHEN** the user requests one copy of 72850-Troll (or any Card A) and the live pool holds three copies of that name with two temporally blocked and one currently tradable, requesting one swap (A for B)
-- **THEN** the planner selects the tradable copy, records no shortfall, and the offer proceeds instead of aborting with `present but not tradable right now`
+An occurrence that finds no remaining copy only because earlier occurrences of the same offer consumed them all SHALL be recorded as `exhausted`, not `unselectable`.
 
 #### Scenario: Twice-requested single copy exhausts the second occurrence
 
 - **WHEN** the user requests two copies of one card name and the live pool holds exactly one tradable copy of it
 - **THEN** the first occurrence consumes that copy with no shortfall, and the second occurrence is recorded as `exhausted` with zero moves
 
-### Requirement: Offer retries present copies the metadata verdict rejects
+### Requirement: Offer retry attempts each present copy in turn
 
-The system SHALL, when a requested card name is present in the live trade inventory but no copy passes the metadata tradability verdict, attempt each present copy against the live trade in turn and keep only the copies the trade accepts, recording a shortfall only for requested occurrences no present copy could fill. The retry SHALL skip copies already consumed by the metadata plan, SHALL remove every trial move when any occurrence remains unfilled so a failed retry leaves zero net moves, and SHALL never leave a held copy in the trade when the trade rejects it.
+The system SHALL, when a requested card name is present in the live trade inventory but no copy passes the metadata tradability verdict, attempt each present copy against the live trade in turn and keep only the copies the trade accepts, recording a shortfall only for requested occurrences no present copy could fill.
 
 #### Scenario: Metadata-held copy that Steam accepts still fills the offer
 
@@ -157,19 +173,27 @@ The system SHALL, when a requested card name is present in the live trade invent
 - **WHEN** no present copy of a requested name is accepted by the live trade
 - **THEN** one `unselectable` shortfall is recorded for that occurrence and the offer aborts with zero items moved, as before
 
+### Requirement: Failed retries leave zero net moves
+
+The retry SHALL skip copies already consumed by the metadata plan, SHALL remove every trial move when any occurrence remains unfilled so a failed retry leaves zero net moves, and SHALL never leave a held copy in the trade when the trade rejects it.
+
 #### Scenario: Failed retry removes its trial moves
 
 - **WHEN** the retry keeps some copies but at least one requested occurrence remains unfilled
 - **THEN** every trial-kept copy is removed again so the offer is left empty rather than partial
 
-### Requirement: Shortfalls carry per-copy diagnostics
+### Requirement: Unselectable shortfalls carry per-copy diagnostics
 
-The system SHALL attach to every `unselectable` shortfall the diagnostic facts needed to explain the divergence: how many pool copies carried the name, which `tradable` flag values were seen, any parsed `Tradable After` hold dates, and the scan-time tradable count for that card when available. Every `exhausted` shortfall SHALL instead carry occurrence-aware facts: the occurrence index within the request order, how many tradable pool copies existed, and how many this offer already allocated. The debug log SHALL always carry the full record; the visible dialog SHALL keep naming side, card, and reason plus rescan guidance.
+The system SHALL attach to every `unselectable` shortfall the diagnostic facts needed to explain the divergence: how many pool copies carried the name, which `tradable` flag values were seen, any parsed `Tradable After` hold dates, and the scan-time tradable count for that card when available.
 
 #### Scenario: Next occurrence is diagnosable from the log
 
 - **WHEN** an `unselectable` shortfall is recorded for a card the scan counted as tradable
 - **THEN** the debug log shows per-copy flag values, parsed hold dates, and the scan-time tradable count, identifying whether the pool, the verdict, or a stale scan diverged
+
+### Requirement: Exhausted shortfalls carry occurrence diagnostics
+
+Every `exhausted` shortfall SHALL instead carry occurrence-aware facts: the occurrence index within the request order, how many tradable pool copies existed, and how many this offer already allocated. The debug log SHALL always carry the full record; the visible dialog SHALL keep naming side, card, and reason plus rescan guidance.
 
 #### Scenario: Exhausted occurrence is diagnosable from the log
 
